@@ -297,6 +297,7 @@ void ULoopSubsystem::InitializePreplan()
 	InitializeCollectibles();
 	InitializePreplanAdvices();
 	LoadLoopData();
+	CheckAllPreplanStepsUnlocked();
 	//InitializePreplanLinks();
 
 }
@@ -516,29 +517,48 @@ void ULoopSubsystem::CheckAllPreplanStepsUnlocked()
 	bool bAllUnlocked = true;
 	for (const TPair<FString, TObjectPtr<UPreplanStep>>& Pair : PreplanSteps)
 	{
-		if (Pair.Value && !Pair.Value->bIsStepActive)
+		if (!Pair.Value || !Pair.Value->PreplanData || !Pair.Value->bIsStepActive ||
+			(Pair.Value->PreplanData->bIsInTwoParts && !Pair.Value->bIsSndStepVisible))
 		{
 			bAllUnlocked = false;
 			break;
 		}
 	}
 
-	if (bAllUnlocked)
+	if (!bAllUnlocked)
 	{
-		bHasUnlockedAllPreplanStepsAchievement = true;
+		return;
+	}
 
 #if !UE_SERVER
-		if (SteamAPI_Init() && SteamUserStats())
-		{
-			SteamUserStats()->SetAchievement("ACH_COMPLETIONIST");
-			SteamUserStats()->StoreStats();
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Failed to unlock achievement ACH_COMPLETIONIST - Steam not initialized"));
-		}
-#endif
+	if (!SteamAPI_Init() || !SteamUserStats())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Failed to unlock achievement ACH_COMPLETIONIST - Steam not initialized"));
+		return;
 	}
+
+	bool bAlreadyAchieved = false;
+	ISteamUserStats* UserStats = SteamUserStats();
+	if (UserStats->GetAchievement("ACH_COMPLETIONIST", &bAlreadyAchieved) && bAlreadyAchieved)
+	{
+		bHasUnlockedAllPreplanStepsAchievement = true;
+		return;
+	}
+
+	if (!UserStats->SetAchievement("ACH_COMPLETIONIST"))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Failed to set achievement ACH_COMPLETIONIST"));
+		return;
+	}
+
+	if (!UserStats->StoreStats())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Failed to store achievement ACH_COMPLETIONIST"));
+		return;
+	}
+#endif
+
+	bHasUnlockedAllPreplanStepsAchievement = true;
 }
 
 void ULoopSubsystem::CheckLoopCountAchievement()
