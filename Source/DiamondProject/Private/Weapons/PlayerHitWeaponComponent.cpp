@@ -3,7 +3,7 @@
 
 #include "Weapons/PlayerHitWeaponComponent.h"
 
-#include <steam/steam_api.h>
+#include "SteamAchievements.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -177,13 +177,7 @@ void UPlayerHitWeaponComponent::PerformShot() const
 				// 1/10000 chance to trigger rare fire event
 				if (FMath::RandRange(1, 10000) == 1)
 				{
-#if !UE_SERVER
-					if (SteamAPI_Init() && SteamUserStats())
-					{
-						SteamUserStats()->SetAchievement("ACH_SNAKE");
-						SteamUserStats()->StoreStats();
-					}
-#endif
+					DiamondAchievements::Unlock("ACH_SNAKE");
 				}
 			}
 			OnFire.Broadcast(CurrentAmmo, SpawnLocation + (SpawnRotation.Vector() * 1000));

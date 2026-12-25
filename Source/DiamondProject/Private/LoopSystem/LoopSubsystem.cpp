@@ -13,7 +13,7 @@
 #include "LoopSystem/PreplanStep.h"
 #include "UI/GameSettingsSubsystem.h"
 #include "SaveSystem/DiamondSaveGame.h"
-#include "steam/steam_api.h"
+#include "SteamAchievements.h"
 
 void ULoopSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -131,7 +131,7 @@ void ULoopSubsystem::InitializePreplanSteps()
 			} else{
 				TObjectPtr<UPreplanStep>* PreplanStepPtr = PreplanSteps.Find(PreplanDataWidget->PreplanID);
 				if (PreplanStepPtr == nullptr){
-					return;
+					continue;
 				}
 				
 				TObjectPtr<UPreplanStep> PreplanStep = PreplanStepPtr->Get();
@@ -298,6 +298,8 @@ void ULoopSubsystem::InitializePreplan()
 	InitializePreplanAdvices();
 	LoadLoopData();
 	CheckAllPreplanStepsUnlocked();
+	CheckLoopCountAchievement();
+	CheckEnemyKillCountAchievement();
 	//InitializePreplanLinks();
 
 }
@@ -312,7 +314,7 @@ void ULoopSubsystem::ActivatePreplanStep(FString PreplanID,int StepPart)
 	
 	TObjectPtr<UPreplanStep> PreplanStep = PreplanStepPtr->Get();
 
-	if (PreplanStep->bIsSndStepVisible||(PreplanStep->bIsStepActive&&StepPart==1))
+	if ((StepPart == 2 && PreplanStep->bIsSndStepVisible) || (StepPart == 1 && PreplanStep->bIsFirstStepVisible))
 	{
 		return;
 	}
@@ -518,10 +520,11 @@ void ULoopSubsystem::CheckAllPreplanStepsUnlocked()
 	for (const TPair<FString, TObjectPtr<UPreplanStep>>& Pair : PreplanSteps)
 	{
 		if (!Pair.Value || !Pair.Value->PreplanData || !Pair.Value->bIsStepActive ||
-			(Pair.Value->PreplanData->bIsInTwoParts && !Pair.Value->bIsSndStepVisible))
+			(Pair.Value->PreplanData->bIsInTwoParts &&
+				(!Pair.Value->bIsFirstStepVisible || !Pair.Value->bIsSndStepVisible)))
 		{
+			UE_LOG(LogTemp, Log, TEXT("Completionist: step %s is incomplete"), *Pair.Key);
 			bAllUnlocked = false;
-			break;
 		}
 	}
 
@@ -530,59 +533,14 @@ void ULoopSubsystem::CheckAllPreplanStepsUnlocked()
 		return;
 	}
 
-#if !UE_SERVER
-	if (!SteamAPI_Init() || !SteamUserStats())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to unlock achievement ACH_COMPLETIONIST - Steam not initialized"));
-		return;
-	}
-
-	bool bAlreadyAchieved = false;
-	ISteamUserStats* UserStats = SteamUserStats();
-	if (UserStats->GetAchievement("ACH_COMPLETIONIST", &bAlreadyAchieved) && bAlreadyAchieved)
-	{
-		bHasUnlockedAllPreplanStepsAchievement = true;
-		return;
-	}
-
-	if (!UserStats->SetAchievement("ACH_COMPLETIONIST"))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to set achievement ACH_COMPLETIONIST"));
-		return;
-	}
-
-	if (!UserStats->StoreStats())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Failed to store achievement ACH_COMPLETIONIST"));
-		return;
-	}
-#endif
-
-	bHasUnlockedAllPreplanStepsAchievement = true;
+	bHasUnlockedAllPreplanStepsAchievement = DiamondAchievements::Unlock("ACH_COMPLETIONIST");
 }
 
 void ULoopSubsystem::CheckLoopCountAchievement()
 {
-	if (bHasUnlockedWildsAchievement)
+	if (!bHasUnlockedWildsAchievement && LoopNb >= 22)
 	{
-		return;
-	}
-
-	if (LoopNb >= 22)
-	{
-		bHasUnlockedWildsAchievement = true;
-
-#if !UE_SERVER
-		if (SteamAPI_Init() && SteamUserStats())
-		{
-			SteamUserStats()->SetAchievement("ACH_WILDS");
-			SteamUserStats()->StoreStats();
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Failed to unlock achievement ACH_WILDS - Steam not initialized"));
-		}
-#endif
+		bHasUnlockedWildsAchievement = DiamondAchievements::Unlock("ACH_WILDS");
 	}
 }
 
@@ -595,26 +553,8 @@ void ULoopSubsystem::OnEnemyKilled()
 
 void ULoopSubsystem::CheckEnemyKillCountAchievement()
 {
-	if (bHasUnlockedGetOffMeAchievement)
+	if (!bHasUnlockedGetOffMeAchievement && TotalEnemyKillCount >= 500)
 	{
-		return;
-	}
-
-	if (TotalEnemyKillCount >= 500)
-	{
-		bHasUnlockedGetOffMeAchievement = true;
-
-#if !UE_SERVER
-		if (SteamAPI_Init() && SteamUserStats())
-		{
-			SteamUserStats()->SetAchievement("ACH_GETOFFME");
-			SteamUserStats()->StoreStats();
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Failed to unlock achievement ACH_GETOFFME - Steam not initialized"));
-		}
-#endif
+		bHasUnlockedGetOffMeAchievement = DiamondAchievements::Unlock("ACH_GETOFFME");
 	}
 }
-
